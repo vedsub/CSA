@@ -64,8 +64,27 @@ async def scenario_privacy() -> None:
     print(f"Agent: {answer}")
 
 
+async def scenario_cache() -> None:
+    """Cache check: U1001 asks about ORD-1 twice in the same session."""
+    user_id = "U1001"
+    session_id = "cache-check"
+    question = "What is the status of order ORD-1?"
+
+    await new_session(user_id=user_id, session_id=session_id)
+    for turn in (1, 2):
+        print(f"Turn {turn} User ({user_id}): {question}")
+        answer = await ask(user_id=user_id, session_id=session_id, prompt=question)
+        print(f"Turn {turn} Agent: {answer}")
+
+
+SCENARIOS = {
+    "privacy": scenario_privacy,
+    "cache": scenario_cache,
+}
+
+
 async def main() -> None:
-    await scenario_privacy()
+    await SCENARIOS["privacy"]()
     print("tools.EXECUTIONS:", tools.EXECUTIONS)
 
 

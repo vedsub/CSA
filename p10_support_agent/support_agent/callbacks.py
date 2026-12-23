@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from google.genai import types
 
 from .data import ORDERS, USERS
@@ -10,6 +12,8 @@ DENIED = {
     "status": "error",
     "error_message": "Access denied: you can only view your own data.",
 }
+CACHEABLE = {"get_order_status", "get_account_info"}
+CACHE_TTL_SECONDS = 60
 
 
 def _user_id(ctx) -> str | None:
@@ -94,4 +98,40 @@ def authorize_tool_call(tool, args: dict, tool_context) -> dict | None:
     if tool.name == "get_account_info" and args.get("user_id") != uid:
         return dict(DENIED)
 
+    return None
+
+
+def _cache_key(tool, args: dict) -> str:
+    """Build a deterministic cache key for a tool invocation."""
+    pairs = ",".join(f"{k}={v}" for k, v in sorted(args.items()))
+    return f"cache:{tool.name}:{pairs}"
+
+
+def cache_lookup(tool, args: dict, tool_context) -> dict | None:
+    """Feature 4 (before_tool): Return a non-expired cached tool result if present."""
+    if tool.name not in CACHEABLE:
+        return None
+
+    key = _cache_key(tool, args)
+    entry = tool_context.state.get(key)
+    if not entry:
+        return None
+
+    if time.time() - entry["ts"] >= CACHE_TTL_SECONDS:
+        return None
+
+    return {**entry["data"], "cached": True}
+
+
+def cache_store(tool, args: dict, tool_context, tool_response) -> None:
+    """Feature 4 (after_tool): Store successful, uncached tool results in session state."""
+    if tool.name not in CACHEABLE:
+        return None
+    if not isinstance(tool_response, dict):
+        return None
+    if tool_response.get("status") != "success" or tool_response.get("cached"):
+        return None
+
+    key = _cache_key(tool, args)
+    tool_context.state[key] = {"ts": time.time(), "data": dict(tool_response)}
     return None

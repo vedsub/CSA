@@ -2,9 +2,14 @@
 
 from types import SimpleNamespace
 
+from support_agent import callbacks
 from support_agent.callbacks import (
+    CACHE_TTL_SECONDS,
     DENIED,
+    _cache_key,
     authorize_tool_call,
+    cache_lookup,
+    cache_store,
     init_session_state,
     personalize_prompt,
 )
@@ -158,3 +163,43 @@ def test_authorize_tool_call_unauthenticated_denied():
     result = authorize_tool_call(tool, {"order_id": "ORD-1"}, ctx)
 
     assert result == DENIED
+
+
+def test_cache_roundtrip_and_ttl_expiry(monkeypatch):
+    tool = SimpleNamespace(name="get_order_status")
+    args = {"order_id": "ORD-1"}
+    ctx = SimpleNamespace(state={})
+    payload = {"status": "success", "order_id": "ORD-1"}
+
+    now = 1000.0
+    monkeypatch.setattr(callbacks.time, "time", lambda: now)
+
+    assert cache_lookup(tool, args, ctx) is None
+    assert cache_store(tool, args, ctx, payload) is None
+    assert cache_lookup(tool, args, ctx) == {**payload, "cached": True}
+
+    now += CACHE_TTL_SECONDS + 1
+    assert cache_lookup(tool, args, ctx) is None
+
+
+def test_cache_skips_errors_and_write_tools():
+    ctx = SimpleNamespace(state={})
+    order_tool = SimpleNamespace(name="get_order_status")
+    ticket_tool = SimpleNamespace(name="create_support_ticket")
+
+    cache_store(order_tool, {"order_id": "ORD-1"}, ctx, {"status": "error"})
+    cache_store(ticket_tool, {"subject": "Help"}, ctx, {"status": "success"})
+
+    assert ctx.state == {}
+
+
+def test_cache_does_not_restore_cached_result(monkeypatch):
+    tool = SimpleNamespace(name="get_order_status")
+    args = {"order_id": "ORD-1"}
+    ctx = SimpleNamespace(state={})
+    key = _cache_key(tool, args)
+
+    monkeypatch.setattr(callbacks.time, "time", lambda: 2000.0)
+    cache_store(tool, args, ctx, {"status": "success", "cached": True})
+
+    assert key not in ctx.state
