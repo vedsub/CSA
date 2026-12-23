@@ -6,12 +6,15 @@ from support_agent import callbacks
 from support_agent.callbacks import (
     CACHE_TTL_SECONDS,
     DENIED,
+    MAX_TICKETS_PER_SESSION,
     _cache_key,
     authorize_tool_call,
     cache_lookup,
     cache_store,
+    count_tickets,
     init_session_state,
     personalize_prompt,
+    rate_limit_tickets,
 )
 
 
@@ -203,3 +206,39 @@ def test_cache_does_not_restore_cached_result(monkeypatch):
     cache_store(tool, args, ctx, {"status": "success", "cached": True})
 
     assert key not in ctx.state
+
+
+def test_rate_limit_blocks_after_max_tickets():
+    tool = SimpleNamespace(name="create_support_ticket")
+    ctx = SimpleNamespace(state={"tickets_created": MAX_TICKETS_PER_SESSION})
+
+    result = rate_limit_tickets(tool, {"subject": "Issue 4"}, ctx)
+
+    assert result is not None
+    assert result["status"] == "error"
+    assert "limit" in result["error_message"].lower()
+
+
+def test_rate_limit_allows_under_limit_and_other_tools():
+    ticket_tool = SimpleNamespace(name="create_support_ticket")
+    order_tool = SimpleNamespace(name="get_order_status")
+    ctx = SimpleNamespace(state={"tickets_created": MAX_TICKETS_PER_SESSION - 1})
+
+    assert rate_limit_tickets(ticket_tool, {"subject": "Issue 3"}, ctx) is None
+
+    ctx_at_limit = SimpleNamespace(state={"tickets_created": MAX_TICKETS_PER_SESSION})
+    assert rate_limit_tickets(order_tool, {"order_id": "ORD-1"}, ctx_at_limit) is None
+
+
+def test_count_tickets_only_increments_on_success():
+    tool = SimpleNamespace(name="create_support_ticket")
+    ctx = SimpleNamespace(state={"tickets_created": 0})
+
+    count_tickets(tool, {"subject": "Err"}, ctx, {"status": "error"})
+    assert ctx.state["tickets_created"] == 0
+
+    count_tickets(tool, {"subject": "Ok"}, ctx, {"status": "ok"})
+    assert ctx.state["tickets_created"] == 0
+
+    count_tickets(tool, {"subject": "Success"}, ctx, {"status": "success"})
+    assert ctx.state["tickets_created"] == 1

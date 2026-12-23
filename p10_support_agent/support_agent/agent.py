@@ -9,8 +9,10 @@ from .callbacks import (
     authorize_tool_call,
     cache_lookup,
     cache_store,
+    count_tickets,
     init_session_state,
     personalize_prompt,
+    rate_limit_tickets,
 )
 from .prompts import INSTRUCTION
 from .tools import create_support_ticket, get_account_info, get_order_status
@@ -27,6 +29,6 @@ root_agent = Agent(
     ],
     before_agent_callback=init_session_state,
     before_model_callback=personalize_prompt,
-    before_tool_callback=[authorize_tool_call, cache_lookup],
-    after_tool_callback=[cache_store],
+    before_tool_callback=[authorize_tool_call, rate_limit_tickets, cache_lookup],
+    after_tool_callback=[cache_store, count_tickets],
 )

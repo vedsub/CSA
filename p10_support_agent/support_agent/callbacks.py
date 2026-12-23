@@ -14,6 +14,7 @@ DENIED = {
 }
 CACHEABLE = {"get_order_status", "get_account_info"}
 CACHE_TTL_SECONDS = 60
+MAX_TICKETS_PER_SESSION = 3
 
 
 def _user_id(ctx) -> str | None:
@@ -134,4 +135,33 @@ def cache_store(tool, args: dict, tool_context, tool_response) -> None:
 
     key = _cache_key(tool, args)
     tool_context.state[key] = {"ts": time.time(), "data": dict(tool_response)}
+    return None
+
+
+def rate_limit_tickets(tool, args: dict, tool_context) -> dict | None:
+    """Feature 5 (before_tool): Enforce max support tickets per session."""
+    if tool.name != "create_support_ticket":
+        return None
+
+    created = tool_context.state.get("tickets_created", 0)
+    if created >= MAX_TICKETS_PER_SESSION:
+        return {
+            "status": "error",
+            "error_message": (
+                f"Ticket limit reached: you can create at most "
+                f"{MAX_TICKETS_PER_SESSION} support tickets per session."
+            ),
+        }
+    return None
+
+
+def count_tickets(tool, args: dict, tool_context, tool_response) -> None:
+    """Feature 5 (after_tool): Increment tickets_created after a successful ticket creation."""
+    if tool.name != "create_support_ticket":
+        return None
+    if not isinstance(tool_response, dict) or tool_response.get("status") != "success":
+        return None
+
+    state = tool_context.state
+    state["tickets_created"] = state.get("tickets_created", 0) + 1
     return None

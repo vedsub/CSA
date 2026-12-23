@@ -77,9 +77,28 @@ async def scenario_cache() -> None:
         print(f"Turn {turn} Agent: {answer}")
 
 
+async def scenario_tickets() -> None:
+    """Rate-limit check: U1001 asks to create 4 separate tickets in one session."""
+    user_id = "U1001"
+    session_id = "tickets-check"
+    prompts = [
+        "Please create a support ticket with subject 'Issue 1' and description 'First issue'.",
+        "Please create a support ticket with subject 'Issue 2' and description 'Second issue'.",
+        "Please create a support ticket with subject 'Issue 3' and description 'Third issue'.",
+        "Please create a support ticket with subject 'Issue 4' and description 'Fourth issue'.",
+    ]
+
+    await new_session(user_id=user_id, session_id=session_id)
+    for idx, question in enumerate(prompts, start=1):
+        print(f"Ticket {idx} User ({user_id}): {question}")
+        answer = await ask(user_id=user_id, session_id=session_id, prompt=question)
+        print(f"Ticket {idx} Agent: {answer}")
+
+
 SCENARIOS = {
     "privacy": scenario_privacy,
     "cache": scenario_cache,
+    "tickets": scenario_tickets,
 }
 
 
