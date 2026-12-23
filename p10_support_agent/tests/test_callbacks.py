@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from support_agent.callbacks import init_session_state
+from support_agent.callbacks import init_session_state, personalize_prompt
 
 
 def test_init_session_state_valid_user():
@@ -64,3 +64,56 @@ def test_init_session_state_idempotent():
 
     assert result is None
     assert ctx.state["tickets_created"] == 2
+
+
+def test_personalize_prompt_gold_tier():
+    appended = []
+    ctx = SimpleNamespace(
+        state={
+            "user_name": "Asha Rao",
+            "user_id": "U1001",
+            "user_tier": "gold",
+        }
+    )
+    req = SimpleNamespace(append_instructions=appended.extend)
+
+    result = personalize_prompt(ctx, req)
+
+    assert result is None
+    assert len(appended) == 1
+    assert "Asha Rao" in appended[0]
+    assert "U1001" in appended[0]
+    assert "gold" in appended[0]
+    assert "priority" in appended[0]
+    assert "Never ask" in appended[0]
+
+
+def test_personalize_prompt_fallback_without_append_instructions():
+    ctx = SimpleNamespace(
+        state={
+            "user_name": "Ravi Kumar",
+            "user_id": "U1002",
+            "user_tier": "standard",
+        }
+    )
+    req = SimpleNamespace(config=SimpleNamespace(system_instruction="Base instruction."))
+
+    result = personalize_prompt(ctx, req)
+
+    assert result is None
+    assert req.config.system_instruction.startswith("Base instruction.\n")
+    assert "Ravi Kumar" in req.config.system_instruction
+    assert "U1002" in req.config.system_instruction
+    assert "standard" in req.config.system_instruction
+    assert "concise, friendly" in req.config.system_instruction
+
+
+def test_personalize_prompt_missing_user_name():
+    appended = []
+    ctx = SimpleNamespace(state={"user_id": "U1001", "user_tier": "gold"})
+    req = SimpleNamespace(append_instructions=appended.extend)
+
+    result = personalize_prompt(ctx, req)
+
+    assert result is None
+    assert appended == []
