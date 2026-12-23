@@ -11,6 +11,7 @@ from support_agent.callbacks import (
     authorize_tool_call,
     cache_lookup,
     cache_store,
+    competitor_guardrail,
     count_tickets,
     init_session_state,
     personalize_prompt,
@@ -242,3 +243,57 @@ def test_count_tickets_only_increments_on_success():
 
     count_tickets(tool, {"subject": "Success"}, ctx, {"status": "success"})
     assert ctx.state["tickets_created"] == 1
+
+
+def _make_llm_request(contents):
+    return SimpleNamespace(contents=contents)
+
+
+def _user_msg(text: str):
+    return SimpleNamespace(role="user", parts=[SimpleNamespace(text=text)])
+
+
+def _tool_result_turn():
+    return SimpleNamespace(
+        role="user",
+        parts=[SimpleNamespace(text=None, function_response={"name": "get_order_status"})],
+    )
+
+
+def test_competitor_guardrail_blocks_competitor():
+    ctx = SimpleNamespace(state={})
+    req = _make_llm_request([_user_msg("Is Udemy better than this?")])
+
+    result = competitor_guardrail(ctx, req)
+
+    assert result is not None
+    assert "CampusX Learning" in result.content.parts[0].text
+
+
+def test_competitor_guardrail_allows_normal_question():
+    ctx = SimpleNamespace(state={})
+    req = _make_llm_request([_user_msg("What is the status of ORD-1?")])
+
+    assert competitor_guardrail(ctx, req) is None
+
+
+def test_competitor_guardrail_word_boundary():
+    ctx = SimpleNamespace(state={})
+    req = _make_llm_request([_user_msg("Please give me a cursory overview.")])
+
+    assert competitor_guardrail(ctx, req) is None
+
+
+def test_competitor_guardrail_skips_tool_result_turns():
+    ctx = SimpleNamespace(state={})
+    req = _make_llm_request(
+        [
+            _user_msg("Compare with Coursera please."),
+            _tool_result_turn(),
+        ]
+    )
+
+    result = competitor_guardrail(ctx, req)
+
+    assert result is not None
+    assert "CampusX Learning" in result.content.parts[0].text

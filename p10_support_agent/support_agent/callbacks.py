@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
 import time
 
+from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 
-from .data import ORDERS, USERS
+from .data import COMPETITORS, ORDERS, USERS
 
 DENIED = {
     "status": "error",
@@ -164,4 +166,43 @@ def count_tickets(tool, args: dict, tool_context, tool_response) -> None:
 
     state = tool_context.state
     state["tickets_created"] = state.get("tickets_created", 0) + 1
+    return None
+
+
+def _last_user_text(llm_request) -> str:
+    """Return text from the most recent user message containing text parts."""
+    for content in reversed(getattr(llm_request, "contents", None) or []):
+        if getattr(content, "role", None) != "user":
+            continue
+        texts = [
+            part.text
+            for part in (getattr(content, "parts", None) or [])
+            if getattr(part, "text", None)
+        ]
+        if texts:
+            return " ".join(texts)
+    return ""
+
+
+def competitor_guardrail(callback_context, llm_request) -> LlmResponse | None:
+    """Feature 6 (before_model): Block competitor mentions with a polite refusal."""
+    text = _last_user_text(llm_request).lower()
+    if not text:
+        return None
+
+    for name in COMPETITORS:
+        if re.search(rf"\b{re.escape(name.lower())}\b", text):
+            return LlmResponse(
+                content=types.Content(
+                    role="model",
+                    parts=[
+                        types.Part.from_text(
+                            text=(
+                                "Sorry, I can only help with CampusX Learning questions "
+                                "and cannot discuss competitor platforms."
+                            )
+                        )
+                    ],
+                )
+            )
     return None

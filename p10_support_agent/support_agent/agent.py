@@ -9,6 +9,7 @@ from .callbacks import (
     authorize_tool_call,
     cache_lookup,
     cache_store,
+    competitor_guardrail,
     count_tickets,
     init_session_state,
     personalize_prompt,
@@ -28,7 +29,7 @@ root_agent = Agent(
         create_support_ticket,
     ],
     before_agent_callback=init_session_state,
-    before_model_callback=personalize_prompt,
+    before_model_callback=[competitor_guardrail, personalize_prompt],
     before_tool_callback=[authorize_tool_call, rate_limit_tickets, cache_lookup],
     after_tool_callback=[cache_store, count_tickets],
 )
