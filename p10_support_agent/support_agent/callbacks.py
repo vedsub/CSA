@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 
@@ -9,6 +10,8 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 
 from .data import COMPETITORS, ORDERS, USERS
+
+logger = logging.getLogger("support_agent")
 
 DENIED = {
     "status": "error",
@@ -205,4 +208,21 @@ def competitor_guardrail(callback_context, llm_request) -> LlmResponse | None:
                     ],
                 )
             )
+    return None
+
+
+def log_tool_call(tool, args: dict, tool_context, tool_response) -> None:
+    """Audit-log each tool call result at INFO level."""
+    is_dict = isinstance(tool_response, dict)
+    status = tool_response.get("status") if is_dict else None
+    cached = bool(tool_response.get("cached")) if is_dict else False
+    user = tool_context.state.get("user_id")
+    logger.info(
+        "tool=%s args=%s status=%s cached=%s user=%s",
+        tool.name,
+        args,
+        status,
+        cached,
+        user,
+    )
     return None

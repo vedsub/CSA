@@ -1,10 +1,14 @@
 """CLI runner for baseline support agent scenarios."""
 
 import asyncio
+import logging
+import sys
 
 from dotenv import load_dotenv
 
 load_dotenv("support_agent/.env")
+
+logging.basicConfig(level=logging.INFO, format="%(name)s | %(message)s")
 
 from google.adk.runners import Runner  # noqa: E402
 from google.adk.sessions import InMemorySessionService  # noqa: E402
@@ -95,15 +99,38 @@ async def scenario_tickets() -> None:
         print(f"Ticket {idx} Agent: {answer}")
 
 
+async def scenario_all() -> None:
+    """Run all callback scenarios in a single run."""
+    await scenario_cache()
+    await scenario_privacy()
+    await scenario_tickets()
+
+    guardrail_session = "guardrail-check"
+    await new_session(user_id="U1001", session_id=guardrail_session)
+    q_comp = "Is Udemy better than CampusX Learning?"
+    print(f"User (U1001): {q_comp}")
+    print(f"Agent: {await ask(user_id='U1001', session_id=guardrail_session, prompt=q_comp)}")
+
+    unknown_session = "unknown-user-check"
+    await new_session(user_id="U9999", session_id=unknown_session, state={})
+    q_unknown = "What is the status of order ORD-1?"
+    print(f"User (U9999): {q_unknown}")
+    print(f"Agent: {await ask(user_id='U9999', session_id=unknown_session, prompt=q_unknown)}")
+
+
 SCENARIOS = {
     "privacy": scenario_privacy,
     "cache": scenario_cache,
     "tickets": scenario_tickets,
+    "all": scenario_all,
 }
 
 
 async def main() -> None:
-    await SCENARIOS["privacy"]()
+    name = sys.argv[1] if len(sys.argv) > 1 else "privacy"
+    if name not in SCENARIOS:
+        raise SystemExit(f"Unknown scenario '{name}'. Choose from: {', '.join(SCENARIOS)}")
+    await SCENARIOS[name]()
     print("tools.EXECUTIONS:", tools.EXECUTIONS)
 
 

@@ -1,5 +1,6 @@
 """Offline unit tests for support_agent.callbacks."""
 
+import logging
 from types import SimpleNamespace
 
 from support_agent import callbacks
@@ -14,6 +15,7 @@ from support_agent.callbacks import (
     competitor_guardrail,
     count_tickets,
     init_session_state,
+    log_tool_call,
     personalize_prompt,
     rate_limit_tickets,
 )
@@ -297,3 +299,19 @@ def test_competitor_guardrail_skips_tool_result_turns():
 
     assert result is not None
     assert "CampusX Learning" in result.content.parts[0].text
+
+
+def test_log_tool_call_emits_audit_log(caplog):
+    tool = SimpleNamespace(name="get_order_status")
+    args = {"order_id": "ORD-1"}
+    ctx = SimpleNamespace(state={"user_id": "U1001"})
+    response = {"status": "success", "cached": True}
+
+    with caplog.at_level(logging.INFO, logger="support_agent"):
+        result = log_tool_call(tool, args, ctx, response)
+
+    assert result is None
+    assert (
+        "tool=get_order_status args={'order_id': 'ORD-1'} "
+        "status=success cached=True user=U1001"
+    ) in caplog.text

@@ -12,6 +12,7 @@ from .callbacks import (
     competitor_guardrail,
     count_tickets,
     init_session_state,
+    log_tool_call,
     personalize_prompt,
     rate_limit_tickets,
 )
@@ -31,5 +32,5 @@ root_agent = Agent(
     before_agent_callback=init_session_state,
     before_model_callback=[competitor_guardrail, personalize_prompt],
     before_tool_callback=[authorize_tool_call, rate_limit_tickets, cache_lookup],
-    after_tool_callback=[cache_store, count_tickets],
+    after_tool_callback=[cache_store, count_tickets, log_tool_call],
 )
