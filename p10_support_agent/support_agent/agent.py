@@ -1,10 +1,11 @@
-"""Baseline customer support agent using OpenAI via LiteLlm (no callbacks yet)."""
+"""Customer support agent using OpenAI via LiteLlm with lifecycle callbacks."""
 
 import os
 
 from google.adk.agents import Agent
 from google.adk.models.lite_llm import LiteLlm
 
+from .callbacks import init_session_state
 from .prompts import INSTRUCTION
 from .tools import create_support_ticket, get_account_info, get_order_status
 
@@ -18,4 +19,5 @@ root_agent = Agent(
         get_account_info,
         create_support_ticket,
     ],
+    before_agent_callback=init_session_state,
 )
