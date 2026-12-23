@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from google.genai import types
 
-from .data import USERS
+from .data import ORDERS, USERS
+
+DENIED = {
+    "status": "error",
+    "error_message": "Access denied: you can only view your own data.",
+}
 
 
 def _user_id(ctx) -> str | None:
@@ -70,4 +75,23 @@ def personalize_prompt(callback_context, llm_request) -> None:
         f"Never ask the customer for their user_id. {tone}"
     )
     _append_instruction(llm_request, instruction)
+    return None
+
+
+def authorize_tool_call(tool, args: dict, tool_context) -> dict | None:
+    """Feature 3: Enforce authorisation and data privacy before tool execution."""
+    state = tool_context.state
+    uid = state.get("user_id")
+    if not state.get("authenticated") or not uid:
+        return dict(DENIED)
+
+    if tool.name == "get_order_status":
+        order_id = str(args.get("order_id") or "").strip().upper()
+        order = ORDERS.get(order_id)
+        if order is not None and order["user_id"] != uid:
+            return dict(DENIED)
+
+    if tool.name == "get_account_info" and args.get("user_id") != uid:
+        return dict(DENIED)
+
     return None

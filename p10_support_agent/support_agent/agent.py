@@ -5,7 +5,7 @@ import os
 from google.adk.agents import Agent
 from google.adk.models.lite_llm import LiteLlm
 
-from .callbacks import init_session_state, personalize_prompt
+from .callbacks import authorize_tool_call, init_session_state, personalize_prompt
 from .prompts import INSTRUCTION
 from .tools import create_support_ticket, get_account_info, get_order_status
 
@@ -21,4 +21,5 @@ root_agent = Agent(
     ],
     before_agent_callback=init_session_state,
     before_model_callback=personalize_prompt,
+    before_tool_callback=authorize_tool_call,
 )

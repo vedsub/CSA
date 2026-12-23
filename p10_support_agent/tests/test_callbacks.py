@@ -2,7 +2,12 @@
 
 from types import SimpleNamespace
 
-from support_agent.callbacks import init_session_state, personalize_prompt
+from support_agent.callbacks import (
+    DENIED,
+    authorize_tool_call,
+    init_session_state,
+    personalize_prompt,
+)
 
 
 def test_init_session_state_valid_user():
@@ -117,3 +122,39 @@ def test_personalize_prompt_missing_user_name():
 
     assert result is None
     assert appended == []
+
+
+def test_authorize_tool_call_own_order_allowed():
+    tool = SimpleNamespace(name="get_order_status")
+    ctx = SimpleNamespace(state={"authenticated": True, "user_id": "U1001"})
+
+    result = authorize_tool_call(tool, {"order_id": "ORD-1"}, ctx)
+
+    assert result is None
+
+
+def test_authorize_tool_call_other_users_order_denied():
+    tool = SimpleNamespace(name="get_order_status")
+    ctx = SimpleNamespace(state={"authenticated": True, "user_id": "U1001"})
+
+    result = authorize_tool_call(tool, {"order_id": " ord-2 "}, ctx)
+
+    assert result == DENIED
+
+
+def test_authorize_tool_call_other_users_account_denied():
+    tool = SimpleNamespace(name="get_account_info")
+    ctx = SimpleNamespace(state={"authenticated": True, "user_id": "U1001"})
+
+    result = authorize_tool_call(tool, {"user_id": "U1002"}, ctx)
+
+    assert result == DENIED
+
+
+def test_authorize_tool_call_unauthenticated_denied():
+    tool = SimpleNamespace(name="get_order_status")
+    ctx = SimpleNamespace(state={"authenticated": False, "user_id": "U1001"})
+
+    result = authorize_tool_call(tool, {"order_id": "ORD-1"}, ctx)
+
+    assert result == DENIED
